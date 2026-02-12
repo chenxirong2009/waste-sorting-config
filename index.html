@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>智能设备选配系统 (可编辑版)</title>
+    
+    <!-- PWA 设置 -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="format-detection" content="telephone=no">
+    <meta name="theme-color" content="#ffffff">
+    
+    <!-- 依赖库 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+        @keyframes pulse-glow { 0%, 100% { box-shadow: 0 0 10px rgba(147, 51, 234, 0.2); } 50% { box-shadow: 0 0 20px rgba(147, 51, 234, 0.5); } }
+        .ai-btn-glow { animation: pulse-glow 2s infinite; }
+        .markdown-body h1, .markdown-body h2 { font-weight: bold; margin-top: 1em; margin-bottom: 0.5em; }
+        .markdown-body ul { list-style-type: disc; padding-left: 1.5em; }
+        
+        /* 模态框动画 */
+        .modal-enter { animation: slideUp 0.3s ease-out forwards; }
+        @keyframes slideUp { from { transform: translateY(100%); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 h-screen w-screen overflow-hidden">
+    <div id="root" class="h-full w-full"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // --- Icons ---
+        const IconBase = ({ children, size = 20, className = "" }) => ( <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>{children}</svg> );
+        const Trash2 = (props) => <IconBase {...props}><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></IconBase>;
+        const Settings = (props) => <IconBase {...props}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></IconBase>;
+        const Plus = (props) => <IconBase {...props}><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></IconBase>;
+        const ShoppingCart = (props) => <IconBase {...props}><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></IconBase>;
+        const Check = (props) => <IconBase {...props}><polyline points="20 6 9 17 4 12"/></IconBase>;
+        const X = (props) => <IconBase {...props}><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></IconBase>;
+        const ChevronRight = (props) => <IconBase {...props}><polyline points="9 18 15 12 9 6"/></IconBase>;
+        const Save = (props) => <IconBase {...props}><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></IconBase>;
+        const Info = (props) => <IconBase {...props}><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></IconBase>;
+        const Menu = (props) => <IconBase {...props}><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></IconBase>;
+        const Zap = (props) => <IconBase {...props}><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></IconBase>;
+        const Scale = (props) => <IconBase {...props}><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></IconBase>;
+        const Camera = (props) => <IconBase {...props}><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></IconBase>;
+        const Sun = (props) => <IconBase {...props}><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></IconBase>;
+        const Volume2 = (props) => <IconBase {...props}><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></IconBase>;
+        const Sparkles = (props) => <IconBase {...props}><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/><path d="M5 3v4"/><path d="M9 3v4"/><path d="M3 5h4"/><path d="M3 9h4"/></IconBase>;
+        const Robot = (props) => <IconBase {...props}><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></IconBase>;
+        const Edit = (props) => <IconBase {...props}><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></IconBase>;
+
+        // --- Data ---
+        const DEFAULT_PRODUCTS = [
+          { id: 1, category: "箱式产品", name: "可回收物回收箱（金色）", spec: "1160*1250*2150", defaultMaterial: "304" },
+          { id: 3, category: "箱式产品", name: "可回收物收集箱（蓝色）", spec: "1160*1250*2150", defaultMaterial: "304" },
+          { id: 5, category: "箱式产品", name: "低值可回收物收集箱", spec: "1160*1250*2150", defaultMaterial: "镀锌板" },
+          { id: 7, category: "箱式产品", name: "低值/混合双投口收集箱", spec: "2320*1250*2150", defaultMaterial: "镀锌板" },
+          { id: 8, category: "箱式产品", name: "厨余垃圾收集箱", spec: "1160*1250*2150", defaultMaterial: "304" },
+          { id: 16, category: "箱式产品", name: "其他垃圾收集箱 (240L桶)", spec: "850*1250*2150", defaultMaterial: "镀锌板" },
+          { id: 17, category: "箱式产品", name: "箱式五分类收集箱", spec: "综合尺寸", defaultMaterial: "镀锌板" },
+          { id: 19, category: "箱式产品", name: "有害垃圾回收边柜", spec: "250*400*1000", defaultMaterial: "镀锌板" },
+          { id: 21, category: "箱式产品", name: "手提大件暂存台", spec: "定制尺寸", defaultMaterial: "镀锌板" },
+          { id: 101, category: "房式产品", name: "智能垃圾分类房（四分类标准型）", spec: "4500*2200*2850", defaultMaterial: "镀锌板" },
+          { id: 102, category: "房式产品", name: "定时定点投放驿站", spec: "5000*2500*3000", defaultMaterial: "镀锌板" },
+          { id: 103, category: "房式产品", name: "多功能环保小屋", spec: "定制尺寸", defaultMaterial: "304" },
+          { id: 104, category: "房式产品", name: "垃圾分类景观亭", spec: "6000*3000*3000", defaultMaterial: "镀锌板" }
+        ];
+
+        const MATERIALS = ["201不锈钢", "304不锈钢", "316不锈钢", "镀锌板"];
+        const OPENING_METHODS = ["刷卡", "扫码", "感应", "不刷卡", "脚踏开启"];
+        const PRODUCT_CATEGORIES = ["箱式产品", "房式产品"];
+
+        const FEATURES = [
+          { key: 'hasPressing', label: '自动压装', Icon: Settings },
+          { key: 'hasScreen', label: '多媒体屏', Icon: Sun },
+          { key: 'hasWeighing', label: '智能称重', Icon: Scale },
+          { key: 'hasCamera', label: '拍照识别', Icon: Camera },
+          { key: 'hasPedal', label: '脚踏装置', Icon: Zap },
+          { key: 'hasSlope', label: '无障碍斜坡', Icon: Settings },
+          { key: 'hasFireSafety', label: '消防灭火', Icon: Zap },
+          { key: 'hasMosquito', label: '灭蚊杀菌', Icon: Zap },
+          { key: 'hasDeodor', label: '智能除臭', Icon: Zap },
+          { key: 'hasCleaning', label: '外部清洁', Icon: Zap },
+          { key: 'hasShelter', label: '遮雨/遮阳', Icon: Sun },
+          { key: 'hasVoice', label: '语音宣传', Icon: Volume2 },
+          { key: 'hasLight', label: '夜间照明', Icon: Sun },
+          { key: 'hasStorage', label: '工具储存', Icon: Settings },
+          { key: 'hasInnerClean', label: '内部清洁', Icon: Settings },
+          { key: 'hasCustomLook', label: '外观定制', Icon: Settings },
+          { key: 'hasOverflow', label: '满溢报警', Icon: Zap },
+        ];
+
+        // --- Gemini Service ---
+        const callGemini = async (prompt, apiKey) => {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+                });
+                const data = await response.json();
+                if(data.error) throw new Error(data.error.message);
+                return data.candidates?.[0]?.content?.parts?.[0]?.text;
+            } catch (error) {
+                console.error("Gemini API Error:", error);
+                throw error;
+            }
+        };
+
+        // --- Components ---
+
+        function App() {
+          // 初始化产品数据 (从 LocalStorage 读取，如果没有则用默认)
+          const [products, setProducts] = useState(() => {
+              const saved = localStorage.getItem('app_products');
+              return saved ? JSON.parse(saved) : DEFAULT_PRODUCTS;
+          });
+
+          // 保存产品数据到 LocalStorage
+          useEffect(() => {
+              localStorage.setItem('app_products', JSON.stringify(products));
+          }, [products]);
+
+          const [activeCategory, setActiveCategory] = useState("箱式产品");
+          // 确保选中的产品存在 (防止删除后报错)
+          const [selectedProduct, setSelectedProduct] = useState(products[0]);
+          
+          useEffect(() => {
+              if (!products.find(p => p.id === selectedProduct.id)) {
+                  setSelectedProduct(products[0]);
+              }
+          }, [products]);
+
+          const [config, setConfig] = useState({ material: "304不锈钢", openingMethod: "感应", features: {}, quantity: 1, remarks: "" });
+          const [cart, setCart] = useState([]);
+          
+          // UI States
+          const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+          const [showCartMobile, setShowCartMobile] = useState(false);
+          const [showProductManager, setShowProductManager] = useState(false);
+          
+          // AI States
+          const [apiKey, setApiKey] = useState(localStorage.getItem('gemini_api_key') || '');
+          const [showApiKeyModal, setShowApiKeyModal] = useState(false);
+          const [showMagicModal, setShowMagicModal] = useState(false);
+          const [showProposalModal, setShowProposalModal] = useState(false);
+          const [magicPrompt, setMagicPrompt] = useState("");
+          const [aiLoading, setAiLoading] = useState(false);
+          const [proposalText, setProposalText] = useState("");
+
+          useEffect(() => {
+            if(selectedProduct) resetConfig(selectedProduct);
+          }, [selectedProduct]);
+
+          const resetConfig = (prod) => {
+            setConfig({
+                material: prod.defaultMaterial || "304不锈钢",
+                openingMethod: "感应",
+                features: {}, 
+                quantity: 1,
+                remarks: ""
+            });
+          }
+
+          const saveApiKey = (key) => { localStorage.setItem('gemini_api_key', key); setApiKey(key); setShowApiKeyModal(false); };
+          const handleFeatureToggle = (key) => { setConfig(prev => ({ ...prev, features: { ...prev.features, [key]: !prev.features?.[key] } })); };
+          
+          const addToCart = () => {
+            const newItem = { id: Date.now(), product: selectedProduct, config: { ...config } };
+            setCart([...cart, newItem]);
+            if (window.innerWidth < 768) {
+                const btn = document.getElementById('add-btn-text');
+                if(btn) { const original = btn.innerText; btn.innerText = "已加入 ✓"; setTimeout(() => btn.innerText = original, 1500); }
+            } else { setShowCartMobile(true); }
+          };
+
+          // Product Management Functions
+          const handleAddProduct = (newProd) => {
+              setProducts([...products, { ...newProd, id: Date.now() }]);
+          };
+          const handleDeleteProduct = (id) => {
+              if (products.length <= 1) { alert("至少保留一个产品"); return; }
+              if (confirm("确定删除此产品吗？")) {
+                  setProducts(products.filter(p => p.id !== id));
+              }
+          };
+
+          // AI Logic
+          const handleMagicConfig = async () => {
+              if (!apiKey) { setShowApiKeyModal(true); return; }
+              if (!magicPrompt.trim()) return;
+              setAiLoading(true);
+              const prompt = `用户需求："${magicPrompt}"。请从列表选择最匹配产品ID，推荐配置。产品列表:${JSON.stringify(products.map(p=>({id:p.id,name:p.name,cat:p.category})))}。JSON格式:{ "productId": number, "material": string, "openingMethod": string, "features": [string keys], "remarks": string }`;
+              try {
+                  const text = await callGemini(prompt, apiKey);
+                  const jsonStr = text.match(/\{[\s\S]*\}/)?.[0] || text;
+                  const result = JSON.parse(jsonStr);
+                  const targetProd = products.find(p => p.id === result.productId);
+                  if (targetProd) {
+                      setSelectedProduct(targetProd);
+                      const newFeatures = {};
+                      if(result.features) result.features.forEach(k => newFeatures[k] = true);
+                      setConfig({ material: result.material||targetProd.defaultMaterial, openingMethod: result.openingMethod||"感应", features: newFeatures, quantity: 1, remarks: result.remarks||"AI推荐" });
+                      setShowMagicModal(false);
+                  } else { alert("AI 未能匹配产品"); }
+              } catch (e) { alert("AI 错误: " + e.message); }
+              setAiLoading(false);
+          };
+
+          const handleGenerateProposal = async () => {
+              if (!apiKey) { setShowApiKeyModal(true); return; }
+              setAiLoading(true);
+              setShowProposalModal(true);
+              const summary = cart.map(i => `${i.product.name} x${i.config.quantity} (${i.config.material})`).join('\n');
+              const prompt = `我是环保工程师。根据清单生成Markdown项目方案，包含配置亮点和价值：\n${summary}`;
+              try { const text = await callGemini(prompt, apiKey); setProposalText(text); } catch (e) { setProposalText("生成失败"); }
+              setAiLoading(false);
+          };
+
+          const handleExport = () => {
+            const content = ["产品\t规格\t配置\t功能\t数量\t备注", ...cart.map(i => `${i.product.name}\t${i.product.spec}\t${i.config.material}/${i.config.openingMethod}\t${Object.keys(i.config.features).filter(k=>i.config.features[k]).join(',')}\t${i.config.quantity}\t${i.config.remarks}`)].join("\n");
+            const blob = new Blob(["\ufeff" + content], { type: 'text/tab-separated-values' });
+            const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.download = `选配单.xls`; link.click();
+          };
+
+          return (
+            <div className="flex h-full bg-slate-100 font-sans text-slate-800 overflow-hidden">
+              {/* Header Mobile */}
+              <div className="md:hidden fixed top-0 left-0 right-0 h-12 bg-white z-20 flex items-center justify-between px-4 shadow-sm">
+                <div className="flex items-center gap-2" onClick={() => setIsSidebarOpen(true)}>
+                  <Menu size={20} className="text-slate-600"/>
+                  <span className="font-bold text-base text-emerald-700 truncate max-w-[150px]">{selectedProduct?.name}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                   <button onClick={() => setShowMagicModal(true)} className="text-purple-600 animate-pulse bg-purple-50 p-1.5 rounded-full"><Sparkles size={18} /></button>
+                   <div className="relative p-2" onClick={() => setShowCartMobile(true)}>
+                      <ShoppingCart size={22} className="text-slate-700"/>
+                      {cart.length > 0 && <span className="absolute top-1 right-0 bg-red-500 text-white text-[10px] w-4 h-4 flex items-center justify-center rounded-full border border-white">{cart.length}</span>}
+                   </div>
+                </div>
+              </div>
+
+              {/* Sidebar */}
+              <aside className={`fixed inset-y-0 left-0 z-30 w-72 bg-white shadow-2xl transform transition-transform duration-300 ease-in-out md:relative md:translate-x-0 md:w-64 md:shadow-none md:border-r border-slate-200 ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+                <div className="h-full flex flex-col">
+                  <div className="h-12 md:h-16 flex items-center px-6 border-b border-slate-100 bg-emerald-50 md:bg-white justify-between">
+                    <h1 className="text-lg font-bold text-emerald-800 flex items-center gap-2"><Trash2 className="text-emerald-600" size={20}/><span className="md:inline">产品列表</span></h1>
+                    <button onClick={() => setIsSidebarOpen(false)} className="md:hidden p-1 bg-white rounded-full text-slate-400"><X size={18}/></button>
+                  </div>
+                  <div className="flex-1 overflow-y-auto safe-bottom">
+                    {PRODUCT_CATEGORIES.map(category => (
+                      <div key={category} className="mb-1">
+                        <div className="px-4 py-3 text-xs font-bold text-slate-400 bg-slate-50 flex justify-between items-center cursor-pointer" onClick={() => setActiveCategory(category === activeCategory ? null : category)}>
+                          {category}
+                          <ChevronRight size={14} className={`transition-transform ${category === activeCategory ? 'rotate-90' : ''}`}/>
+                        </div>
+                        {activeCategory === category && (
+                          <div className="bg-white">
+                            {products.filter(p => p.category === category).map(product => (
+                              <button key={product.id} onClick={() => { setSelectedProduct(product); setIsSidebarOpen(false); }} className={`w-full text-left px-6 py-3 text-sm border-b border-slate-50 active:bg-slate-50 ${selectedProduct?.id === product.id ? 'text-emerald-700 font-medium bg-emerald-50/50 border-emerald-100' : 'text-slate-600'}`}>
+                                {product.name}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  {/* Bottom Actions */}
+                  <div className="p-4 border-t border-slate-100 safe-bottom grid grid-cols-2 gap-2">
+                    <button onClick={() => setShowProductManager(true)} className="text-xs text-slate-500 flex items-center justify-center gap-1 hover:text-emerald-600 py-2 border rounded bg-slate-50">
+                        <Edit size={14}/> 管理产品
+                    </button>
+                    <button onClick={() => setShowApiKeyModal(true)} className="text-xs text-slate-500 flex items-center justify-center gap-1 hover:text-emerald-600 py-2 border rounded bg-slate-50">
+                        <Settings size={14}/> AI 设置
+                    </button>
+                  </div>
+                </div>
+              </aside>
+
+              {isSidebarOpen && <div className="fixed inset-0 bg-black/40 z-20 md:hidden backdrop-blur-sm" onClick={() => setIsSidebarOpen(false)} />}
+
+              {/* Main Content */}
+              <main className="flex-1 flex flex-col h-full overflow-hidden pt-12 md:pt-0 relative bg-slate-100">
+                <header className="hidden md:block px-8 py-6 bg-white border-b border-slate-200 flex justify-between items-start">
+                  <div>
+                    <span className="text-xs font-medium text-emerald-600 bg-emerald-50 px-2 py-1 rounded mb-2 inline-block">{selectedProduct?.category}</span>
+                    <h2 className="text-2xl font-bold text-slate-900">{selectedProduct?.name}</h2>
+                    <div className="flex items-center gap-4 mt-2 text-slate-500 text-sm"><span className="flex items-center gap-1"><Info size={14}/> 规格: {selectedProduct?.spec}</span></div>
+                  </div>
+                  <button onClick={() => setShowMagicModal(true)} className="flex items-center gap-2 px-4 py-2 bg-purple-50 text-purple-700 rounded-full text-sm font-bold border border-purple-200 hover:bg-purple-100 transition-colors ai-btn-glow"><Sparkles size={16}/> AI 帮我选配</button>
+                </header>
+
+                <div className="flex-1 overflow-y-auto pb-32 md:pb-8 no-scrollbar">
+                  <div className="p-4 md:p-8 space-y-4 md:space-y-6 max-w-4xl mx-auto">
+                    <div className="md:hidden bg-white p-3 rounded-lg text-xs text-slate-500 flex gap-2 items-center justify-between shadow-sm">
+                         <span className="flex gap-2 items-center truncate"><Info size={14} className="text-emerald-500"/> 规格: {selectedProduct?.spec}</span>
+                    </div>
+
+                    <div className="bg-white p-4 md:p-6 rounded-xl shadow-sm">
+                      <h3 className="text-sm md:text-lg font-bold text-slate-800 mb-3 flex items-center gap-2"><Settings className="text-emerald-500" size={18}/> 基础配置</h3>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                          <label className="text-xs font-medium text-slate-500 mb-1 block">箱体材质</label>
+                          <select value={config.material} onChange={(e) => setConfig({...config, material: e.target.value})} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:ring-1 focus:ring-emerald-500 outline-none appearance-none">
+                            {MATERIALS.map(m => <option key={m} value={m}>{m}</option>)}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="text-xs font-medium text-slate-500 mb-1 block">开合方式</label>
+                          <select value={config.openingMethod} onChange={(e) => setConfig({...config, openingMethod: e.target.value})} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:ring-1 focus:ring-emerald-500 outline-none appearance-none">
+                            {OPENING_METHODS.map(m => <option key={m} value={m}>{m}</option>)}
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="bg-white p-4 md:p-6 rounded-xl shadow-sm">
+                      <h3 className="text-sm md:text-lg font-bold text-slate-800 mb-3 flex items-center gap-2"><Plus className="text-emerald-500" size={18}/> 功能选配</h3>
+                      <div className="grid grid-cols-3 md:grid-cols-4 gap-2 md:gap-4">
+                        {FEATURES.map((feature) => {
+                          const isSelected = config.features?.[feature.key] || false;
+                          const FeatureIcon = feature.Icon;
+                          return (
+                            <div key={feature.key} onClick={() => handleFeatureToggle(feature.key)} className={`cursor-pointer p-2 md:p-4 rounded-lg border text-xs md:text-sm font-medium transition-all select-none flex flex-col items-center justify-center gap-2 aspect-square md:aspect-auto ${isSelected ? 'bg-emerald-50 border-emerald-500 text-emerald-900 shadow-sm' : 'bg-slate-50 border-transparent text-slate-500'}`}>
+                              <FeatureIcon size={20} className={isSelected ? 'text-emerald-600' : 'text-slate-400'} />
+                              <span className="text-center scale-90 md:scale-100">{feature.label}</span>
+                              {isSelected && <div className="hidden md:block absolute top-2 right-2 text-emerald-600"><Check size={12}/></div>}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="bg-white p-4 md:p-6 rounded-xl shadow-sm mb-20 md:mb-0">
+                      <label className="text-xs font-medium text-slate-500 mb-2 block">特殊备注</label>
+                      <textarea value={config.remarks} onChange={(e) => setConfig({...config, remarks: e.target.value})} className="w-full p-3 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:ring-1 focus:ring-emerald-500 outline-none h-20 resize-none" placeholder="选填：电压、丝印等要求..."/>
+                      
+                      {/* 电脑端/网页端加入清单按钮 (新增) */}
+                      <div className="hidden md:flex items-center justify-end gap-4 mt-6 pt-4 border-t border-slate-100">
+                        <div className="flex items-center bg-slate-50 border border-slate-200 rounded-lg px-2">
+                          <button onClick={() => setConfig(p => ({...p, quantity: Math.max(1, p.quantity - 1)}))} className="p-2 text-slate-500 font-bold hover:text-emerald-600">-</button>
+                          <span className="w-8 text-center text-sm font-bold">{config.quantity}</span>
+                          <button onClick={() => setConfig(p => ({...p, quantity: p.quantity + 1}))} className="p-2 text-slate-500 font-bold hover:text-emerald-600">+</button>
+                        </div>
+                        <button onClick={addToCart} className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-8 py-2.5 font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-200 transition-colors">
+                          <Plus size={18} />
+                          加入选配单
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 p-3 safe-bottom z-10 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
+                  <div className="flex gap-3 h-11">
+                    <div className="flex items-center bg-slate-100 rounded-lg px-2 w-32 justify-between">
+                       <button onClick={() => setConfig(p => ({...p, quantity: Math.max(1, p.quantity - 1)}))} className="p-2 text-slate-500 font-bold">-</button>
+                       <span className="text-sm font-bold">{config.quantity}</span>
+                       <button onClick={() => setConfig(p => ({...p, quantity: p.quantity + 1}))} className="p-2 text-slate-500 font-bold">+</button>
+                    </div>
+                    <button onClick={addToCart} className="flex-1 bg-emerald-600 active:bg-emerald-700 text-white rounded-lg font-bold text-sm flex items-center justify-center shadow-lg shadow-emerald-200">
+                      <span id="add-btn-text">加入清单</span>
+                    </button>
+                  </div>
+                </div>
+              </main>
+
+              {/* Cart Drawer & Modals */}
+              <aside className="hidden xl:flex xl:flex-col w-96 bg-white border-l border-slate-200 shadow-xl z-20">
+                <CartContent cart={cart} removeFromCart={(id)=>setCart(cart.filter(i=>i.id!==id))} handleExport={handleExport} getTotalItems={()=>cart.reduce((a,i)=>a+i.config.quantity,0)} onGenerateProposal={handleGenerateProposal} />
+              </aside>
+
+              {showCartMobile && (
+                <div className="fixed inset-0 z-50 flex flex-col justify-end modal-enter">
+                   <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setShowCartMobile(false)} />
+                   <div className="relative bg-slate-100 w-full rounded-t-2xl h-[80vh] flex flex-col shadow-2xl overflow-hidden">
+                      <div className="p-4 bg-white border-b flex justify-between items-center rounded-t-2xl">
+                         <h3 className="font-bold text-lg">选配清单</h3>
+                         <button onClick={() => setShowCartMobile(false)}><X size={20}/></button>
+                      </div>
+                      <CartContent cart={cart} removeFromCart={(id)=>setCart(cart.filter(i=>i.id!==id))} handleExport={handleExport} getTotalItems={()=>cart.reduce((a,i)=>a+i.config.quantity,0)} onGenerateProposal={handleGenerateProposal} />
+                   </div>
+                </div>
+              )}
+
+              {/* Product Manager Modal */}
+              {showProductManager && (
+                <div className="fixed inset-0 z-[60] flex flex-col bg-slate-50 modal-enter">
+                    <div className="bg-white p-4 border-b flex justify-between items-center safe-top shadow-sm">
+                        <h2 className="text-lg font-bold text-slate-800">产品库管理</h2>
+                        <button onClick={() => setShowProductManager(false)} className="p-2 bg-slate-100 rounded-full"><X size={20}/></button>
+                    </div>
+                    <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                        <div className="bg-white p-4 rounded-xl shadow-sm border border-emerald-100">
+                            <h3 className="font-bold text-sm mb-3 text-emerald-800">添加新产品</h3>
+                            <form onSubmit={(e) => {
+                                e.preventDefault();
+                                const formData = new FormData(e.target);
+                                handleAddProduct({
+                                    category: formData.get('cat'),
+                                    name: formData.get('name'),
+                                    spec: formData.get('spec'),
+                                    defaultMaterial: "304"
+                                });
+                                e.target.reset();
+                                alert("添加成功");
+                            }} className="space-y-3">
+                                <select name="cat" className="w-full p-2 border rounded text-sm bg-slate-50">{PRODUCT_CATEGORIES.map(c=><option key={c} value={c}>{c}</option>)}</select>
+                                <input name="name" placeholder="产品名称" required className="w-full p-2 border rounded text-sm"/>
+                                <input name="spec" placeholder="规格尺寸" required className="w-full p-2 border rounded text-sm"/>
+                                <button type="submit" className="w-full bg-emerald-600 text-white py-2 rounded text-sm font-bold">确认添加</button>
+                            </form>
+                        </div>
+                        <div className="space-y-2">
+                            <h3 className="font-bold text-sm text-slate-500 pl-1">现有产品列表 ({products.length})</h3>
+                            {products.map(p => (
+                                <div key={p.id} className="bg-white p-3 rounded-lg border border-slate-200 flex justify-between items-center">
+                                    <div className="overflow-hidden">
+                                        <div className="font-medium text-sm truncate">{p.name}</div>
+                                        <div className="text-xs text-slate-400">{p.category} | {p.spec}</div>
+                                    </div>
+                                    <button onClick={() => handleDeleteProduct(p.id)} className="text-red-400 p-2"><Trash2 size={16}/></button>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+              )}
+
+              {/* Other Modals (API Key, Magic, Proposal) */}
+              {showApiKeyModal && <Modal title="设置 API Key" onClose={()=>setShowApiKeyModal(false)}><input type="password" className="w-full border p-2 rounded mb-2" onChange={e=>setApiKey(e.target.value)} value={apiKey}/><button onClick={()=>saveApiKey(apiKey)} className="w-full bg-emerald-600 text-white py-2 rounded">保存</button></Modal>}
+              
+              {showMagicModal && <Modal title="AI 智能选配" onClose={()=>setShowMagicModal(false)}>
+                  <textarea className="w-full border p-2 rounded mb-2 h-24 text-sm" placeholder="描述您的需求..." value={magicPrompt} onChange={e=>setMagicPrompt(e.target.value)}></textarea>
+                  <button onClick={handleMagicConfig} disabled={aiLoading} className="w-full bg-purple-600 text-white py-2 rounded flex justify-center gap-2">{aiLoading?"...":<><Sparkles size={16}/> 开始</>}</button>
+              </Modal>}
+
+              {showProposalModal && <Modal title="AI 方案" onClose={()=>setShowProposalModal(false)} fullHeight>
+                  <div className="flex-1 overflow-y-auto text-sm p-2" dangerouslySetInnerHTML={{__html: aiLoading ? "生成中..." : marked.parse(proposalText)}} />
+                  <button onClick={()=>{navigator.clipboard.writeText(proposalText);alert("复制成功")}} className="w-full bg-slate-800 text-white py-2 rounded mt-2">复制内容</button>
+              </Modal>}
+
+            </div>
+          );
+        }
+
+        // Helper Components
+        const Modal = ({ title, onClose, children, fullHeight }) => (
+            <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 modal-enter">
+                <div className={`bg-white rounded-xl w-full max-w-lg shadow-2xl flex flex-col ${fullHeight ? 'h-[80vh]' : ''}`}>
+                    <div className="p-4 border-b flex justify-between font-bold"><span>{title}</span><button onClick={onClose}><X/></button></div>
+                    <div className="p-4 flex-1 overflow-auto">{children}</div>
+                </div>
+            </div>
+        );
+
+        function CartContent({ cart, removeFromCart, handleExport, getTotalItems, onGenerateProposal }) {
+          return (
+            <div className="flex-1 flex flex-col overflow-hidden">
+              <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                {cart.length === 0 ? <div className="h-48 flex items-center justify-center text-slate-400 text-sm">清单为空</div> : 
+                  cart.map((item) => (
+                    <div key={item.id} className="bg-white p-3 rounded-xl shadow-sm border border-slate-100 relative">
+                      <button onClick={() => removeFromCart(item.id)} className="absolute top-2 right-2 text-slate-300 p-2"><Trash2 size={16} /></button>
+                      <h4 className="font-bold text-slate-800 pr-8 text-sm truncate">{item.product.name}</h4>
+                      <div className="text-xs text-slate-500 mt-1">{item.config.material} · {item.config.openingMethod}</div>
+                      <div className="text-xs text-slate-400 mt-1">{Object.keys(item.config.features).filter(k=>item.config.features[k]).map(k=>FEATURES.find(f=>f.key==k)?.label).join(' ')}</div>
+                      <div className="flex justify-between mt-2 pt-2 border-t text-sm"><span className="text-emerald-600 font-bold">x {item.config.quantity}</span></div>
+                    </div>
+                  ))
+                }
+              </div>
+              <div className="p-4 border-t space-y-2 bg-white safe-bottom">
+                <button onClick={onGenerateProposal} disabled={cart.length === 0} className="w-full py-3 bg-purple-50 text-purple-700 rounded-xl font-bold flex justify-center gap-2 text-sm border border-purple-200">AI 方案</button>
+                <button onClick={handleExport} disabled={cart.length === 0} className="w-full py-3 bg-slate-900 text-white rounded-xl font-bold flex justify-center gap-2 text-sm">导出 Excel</button>
+              </div>
+            </div>
+          );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
